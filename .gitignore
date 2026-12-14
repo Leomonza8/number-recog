@@ -1,0 +1,18 @@
+cat > .gitignore << 'EOF'
+# Build
+build/
+*.o
+*.out
+*.a
+*.so
+
+# Datasets e modelos grandes
+data/raw/
+*.onnx
+*.pt
+*.weights
+
+# IDE
+.vscode/
+.idea/
+EOF
