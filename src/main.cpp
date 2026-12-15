@@ -10,15 +10,14 @@
 #include "mnist.h"
 #include "network.h"
 
-// Hiperparâmetros do capítulo 1 do livro do Nielsen, adaptados a 16-16.
+// Training settings
 constexpr int kEpochs = 30;
 constexpr int kBatch = 10;
-// O livro usa lr = 3,0 com o custo ½Σ(a − y)²; como usamos Σ(a − y)²
-// (gradiente 2x maior), 1,5 dá exatamente o mesmo passo.
+// Step size for each weight update
 constexpr float kLearningRate = 0.1f;
 constexpr unsigned kSeed = 42;
 
-// Pixels 0..255 → floats 0..1, uma imagem atrás da outra.
+// Scale pixels from 0..255 to 0..1
 static std::vector<float> normalize(const mnist::Images& img) {
     std::vector<float> out(img.pixels.size());
     for (size_t i = 0; i < out.size(); ++i) out[i] = img.pixels[i] / 255.0f;
@@ -89,7 +88,7 @@ int main() {
                     cost / batches, 100.0 * accuracy(net, test_x, test_lbl, pixels), secs);
     }
 
-    // Mostra algumas imagens de teste com o que a rede "pensa" de cada uma.
+    // Show a few test images and the network outputs
     for (size_t idx : {0, 7, 42}) {
         std::cout << "\n";
         show(test_img, idx);

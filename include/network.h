@@ -4,19 +4,16 @@
 #include <random>
 #include <vector>
 
-// Rede neural totalmente conectada, no estilo do vídeo do 3Blue1Brown e do
-// capítulo 1 do livro "Neural Networks and Deep Learning" (Michael Nielsen):
-// ativação sigmoid em todas as camadas, custo de erro quadrático e SGD com
-// mini-batches.
+// Simple fully connected network: sigmoid, squared error, mini-batch SGD
 namespace nn {
 
 inline float sigmoid(float z) { return 1.0f / (1.0f + std::exp(-z)); }
 
-// Uma camada liga `in` neurônios da camada anterior a `out` neurônios desta.
+// Connects `in` neurons to `out` neurons
 struct Layer {
     int in = 0, out = 0;
-    std::vector<float> w;  // out × in, linha j = pesos que chegam no neurônio j
-    std::vector<float> b;  // out, um bias por neurônio
+    std::vector<float> w;  // weights, out x in
+    std::vector<float> b;  // one bias per output neuron
 
     float& W(int j, int k) { return w[size_t(j) * in + k]; }
     float W(int j, int k) const { return w[size_t(j) * in + k]; }
@@ -24,15 +21,14 @@ struct Layer {
 
 class Network {
 public:
-    // sizes = {784, 16, 16, 10} cria 3 camadas de pesos.
+    // Example: sizes = {784, 16, 16, 10}
     Network(const std::vector<int>& sizes, unsigned seed) {
         std::mt19937 rng(seed);
         for (size_t l = 0; l + 1 < sizes.size(); ++l) {
             Layer L;
             L.in = sizes[l];
             L.out = sizes[l + 1];
-            // Pesos ~ N(0, 1/sqrt(entradas)): evita que a soma ponderada
-            // fique enorme e a sigmoid "sature" logo no começo.
+            // Small random weights keep the sigmoid from saturating
             std::normal_distribution<float> wdist(0.0f, 1.0f / std::sqrt(float(L.in)));
             std::normal_distribution<float> bdist(0.0f, 1.0f);
             L.w.resize(size_t(L.out) * L.in);
@@ -43,8 +39,7 @@ public:
         }
     }
 
-    // Forward completo. Devolve a ativação de todas as camadas:
-    // acts[0] = entrada, acts.back() = as 10 saídas.
+    // Returns the activations of every layer (first = input, last = output)
     std::vector<std::vector<float>> forward(const float* x) const {
         std::vector<std::vector<float>> acts(layers.size() + 1);
         acts[0].assign(x, x + layers[0].in);
@@ -64,7 +59,7 @@ public:
 
     std::vector<float> output(const float* x) const { return forward(x).back(); }
 
-    // O dígito previsto é o neurônio de saída mais ativo.
+    // The most active output is the predicted digit
     int predict(const float* x) const {
         auto out = output(x);
         int best = 0;
@@ -73,12 +68,10 @@ public:
         return best;
     }
 
-    // Um passo de gradient descent sobre um mini-batch.
-    // xs[i] aponta para 784 floats em [0, 1]; ys[i] é o dígito correto.
-    // Devolve o custo médio do batch: média de Σ (saída − esperado)².
+    // Updates the weights using one mini-batch. Returns the average cost.
     float train_batch(const std::vector<const float*>& xs,
                       const std::vector<uint8_t>& ys, float lr) {
-        // Gradientes acumulados do batch, com o mesmo formato dos pesos.
+        // Gradients, same shape as the weights
         std::vector<Layer> grad = layers;
         for (auto& g : grad) {
             std::fill(g.w.begin(), g.w.end(), 0.0f);
@@ -88,7 +81,7 @@ public:
         float cost = 0.0f;
         for (size_t i = 0; i < xs.size(); ++i) cost += backprop(xs[i], ys[i], grad);
 
-        // w ← w − (lr / m) · ∂C/∂w
+        // Move against the average gradient
         const float step = lr / float(xs.size());
         for (size_t l = 0; l < layers.size(); ++l) {
             for (size_t n = 0; n < layers[l].w.size(); ++n) layers[l].w[n] -= step * grad[l].w[n];
@@ -106,15 +99,12 @@ public:
 private:
     std::vector<Layer> layers;
 
-    // Backpropagation de um exemplo: soma o gradiente dele em `grad` e
-    // devolve o custo desse exemplo.
+    // Adds the gradient of one example to `grad`. Returns its cost.
     float backprop(const float* x, int label, std::vector<Layer>& grad) const {
         auto acts = forward(x);
         const auto& out = acts.back();
 
-        // Camada de saída. Com C = Σ (a − y)² e a = σ(z):
-        //   ∂C/∂z = 2(a − y) · σ'(z),  e σ'(z) = a(1 − a).
-        // (O vídeo usa esse custo; o livro usa ½Σ(a − y)², que só tira o 2.)
+        // Output error: 2 * (a - y) * sigmoid'(z)
         std::vector<float> delta(out.size());
         float cost = 0.0f;
         for (size_t j = 0; j < out.size(); ++j) {
@@ -124,21 +114,21 @@ private:
             delta[j] = 2.0f * diff * out[j] * (1.0f - out[j]);
         }
 
-        // Da última camada para a primeira.
+        // Go from the last layer to the first
         for (size_t l = layers.size(); l-- > 0;) {
             const Layer& L = layers[l];
-            const auto& a_prev = acts[l];  // entrada desta camada
+            const auto& a_prev = acts[l];  // input of this layer
             Layer& G = grad[l];
 
-            // ∂C/∂b = delta,   ∂C/∂w[j][k] = delta[j] · a_prev[k]
+            // Gradients for the biases and weights
             for (int j = 0; j < L.out; ++j) {
                 G.b[j] += delta[j];
                 for (int k = 0; k < L.in; ++k) G.W(j, k) += delta[j] * a_prev[k];
             }
 
-            if (l == 0) break;  // não há o que propagar para a imagem
+            if (l == 0) break;  // nothing before the input
 
-            // delta da camada anterior: (Wᵀ · delta) ⊙ σ'(z_prev)
+            // Send the error back to the previous layer
             std::vector<float> prev(L.in, 0.0f);
             for (int j = 0; j < L.out; ++j)
                 for (int k = 0; k < L.in; ++k) prev[k] += L.W(j, k) * delta[j];
