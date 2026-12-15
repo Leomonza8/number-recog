@@ -7,7 +7,7 @@
 
 namespace mnist {
 
-// Os arquivos MNIST guardam inteiros em big-endian
+// MNIST files store integers in big-endian
 inline uint32_t read_u32(std::ifstream& f) {
     unsigned char b[4];
     f.read(reinterpret_cast<char*>(b), 4);
@@ -17,7 +17,7 @@ inline uint32_t read_u32(std::ifstream& f) {
 
 struct Images {
     uint32_t count = 0, rows = 0, cols = 0;
-    std::vector<uint8_t> pixels;  // count * rows * cols, valores 0..255
+    std::vector<uint8_t> pixels;  // count * rows * cols, values 0..255
 
     const uint8_t* at(size_t i) const { return &pixels[i * rows * cols]; }
 };
